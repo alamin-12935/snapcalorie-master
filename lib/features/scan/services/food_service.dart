@@ -6,7 +6,7 @@ import '../../../core/constants/api_constants.dart';
 class FoodService {
   static Future<Map<String, dynamic>> analyzeFoodImage(File imageFile) async {
     try {
-
+      // Image কে base64 তে convert করা
       final imageBytes = await imageFile.readAsBytes();
       final base64Image = base64Encode(imageBytes);
 
@@ -30,17 +30,33 @@ class FoodService {
                 },
                 {
                   'type': 'text',
-                  'text': '''Analyze this food image and return ONLY a JSON object with no extra text or markdown:
+                  'text': '''Analyze this food image and return ONLY a JSON object with no extra text or markdown.
+
+Decide "food_type":
+- "piece" if the food is naturally counted in individual units (e.g. banana, apple, egg, samosa, piece of bread)
+- "weight" if the food is naturally measured by weight/volume (e.g. rice, curry, salad, soup)
+
+Return nutrition values PER 100 GRAMS of the food (not per the whole visible portion), so the app can scale it based on the quantity the user provides:
 {
   "food_name": "name of the food",
-  "serving_size": "approximate serving size",
-  "calories": 000,
-  "protein": 0.0,
-  "carbohydrates": 0.0,
-  "fat": 0.0,
-  "fiber": 0.0,
+  "food_type": "piece or weight",
+  "unit_weight_grams": 000,
+  "estimated_quantity": 0,
+  "estimated_total_grams": 000,
+  "calories_per_100g": 000,
+  "protein_per_100g": 0.0,
+  "carbohydrates_per_100g": 0.0,
+  "fat_per_100g": 0.0,
+  "fiber_per_100g": 0.0,
   "confidence": "high/medium/low"
 }
+
+Field notes:
+- "unit_weight_grams": average weight of ONE piece in grams (e.g. one banana ≈ 120). If food_type is "weight", set this to 0.
+- "estimated_quantity": your best guess of how many pieces are visible (if food_type is "piece"), or your best guess of total grams visible (if food_type is "weight").
+- "estimated_total_grams": your best guess of the total weight of the visible food in grams (quantity × unit_weight_grams for "piece", or same as estimated_quantity for "weight").
+- All *_per_100g fields must be nutrition values for exactly 100 grams of this food, regardless of how much is visible.
+
 If you cannot identify the food, return: {"error": "Could not identify food"}'''
                 }
               ]
@@ -55,7 +71,8 @@ If you cannot identify the food, return: {"error": "Could not identify food"}'''
         final data = json.decode(response.body);
         String content = data['choices'][0]['message']['content'];
 
-
+        // Model যদি <think>...</think> ব্লক পাঠায় (thinking/reasoning trace),
+        // সেটা বাদ দিয়ে শুধু আসল JSON অংশটুকু বের করা
         content = content
             .replaceAll(RegExp(r'<think>[\s\S]*?</think>', caseSensitive: false), '')
             .trim();
@@ -65,6 +82,7 @@ If you cannot identify the food, return: {"error": "Could not identify food"}'''
             .replaceAll('```', '')
             .trim();
 
+        // Response-এর মধ্যে extra টেক্সট থাকলেও শুধু { } এর ভিতরের JSON অংশটুকু বের করে নেওয়া
         final jsonMatch = RegExp(r'\{[\s\S]*\}').firstMatch(cleanJson);
         if (jsonMatch != null) {
           cleanJson = jsonMatch.group(0)!;

@@ -4,10 +4,99 @@ import 'package:hive_flutter/hive_flutter.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../models/food_entry.dart';
 
-class ResultScreen extends StatelessWidget {
+class ResultScreen extends StatefulWidget {
   final Map<String, dynamic> nutritionData;
 
   const ResultScreen({super.key, required this.nutritionData});
+
+  @override
+  State<ResultScreen> createState() => _ResultScreenState();
+}
+
+class _ResultScreenState extends State<ResultScreen> {
+  // "piece" (যেমন ফল, ডিম) অথবা "weight" (যেমন ভাত, তরকারি)
+  late String _foodType;
+  late double _unitWeightGrams; // এক পিসের ওজন (গ্রাম) - শুধু piece type-এর জন্য
+
+  // Per 100g nutrition (AI থেকে পাওয়া)
+  late double _caloriesPer100g;
+  late double _proteinPer100g;
+  late double _carbsPer100g;
+  late double _fatPer100g;
+  late double _fiberPer100g;
+
+  final TextEditingController _quantityController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    final data = widget.nutritionData;
+
+    _foodType = (data['food_type'] ?? 'weight').toString();
+    _unitWeightGrams = _toDouble(data['unit_weight_grams'], 100);
+
+    _caloriesPer100g = _toDouble(data['calories_per_100g'], 0);
+    _proteinPer100g = _toDouble(data['protein_per_100g'], 0);
+    _carbsPer100g = _toDouble(data['carbohydrates_per_100g'], 0);
+    _fatPer100g = _toDouble(data['fat_per_100g'], 0);
+    _fiberPer100g = _toDouble(data['fiber_per_100g'], 0);
+
+    // ডিফল্ট quantity: AI যা estimate করেছে সেটা দিয়ে শুরু হবে
+    double defaultQuantity;
+    if (_foodType == 'piece') {
+      defaultQuantity = _toDouble(data['estimated_quantity'], 1);
+      if (defaultQuantity <= 0) defaultQuantity = 1;
+    } else {
+      // weight type হলে ডিফল্ট কেজি-তে দেখানো হবে (estimated_total_grams থেকে কনভার্ট করে)
+      final grams = _toDouble(data['estimated_total_grams'], 100);
+      defaultQuantity = grams / 1000;
+      if (defaultQuantity <= 0) defaultQuantity = 0.1;
+    }
+    _quantityController.text = _formatNumber(defaultQuantity);
+  }
+
+  @override
+  void dispose() {
+    _quantityController.dispose();
+    super.dispose();
+  }
+
+  double _toDouble(dynamic value, double fallback) {
+    if (value == null) return fallback;
+    if (value is num) return value.toDouble();
+    return double.tryParse(value.toString()) ?? fallback;
+  }
+
+  String _formatNumber(double value) {
+    if (value == value.roundToDouble()) return value.toInt().toString();
+    return value.toStringAsFixed(2);
+  }
+
+  // বর্তমান input অনুযায়ী মোট ওজন (গ্রাম)
+  double get _totalGrams {
+    final qty = double.tryParse(_quantityController.text) ?? 0;
+    if (_foodType == 'piece') {
+      return qty * _unitWeightGrams;
+    } else {
+      // ইউজার কেজি-তে ইনপুট দিচ্ছে, গ্রামে কনভার্ট
+      return qty * 1000;
+    }
+  }
+
+  double get _totalCalories => _caloriesPer100g * _totalGrams / 100;
+  double get _totalProtein => _proteinPer100g * _totalGrams / 100;
+  double get _totalCarbs => _carbsPer100g * _totalGrams / 100;
+  double get _totalFat => _fatPer100g * _totalGrams / 100;
+  double get _totalFiber => _fiberPer100g * _totalGrams / 100;
+
+  String get _servingDescription {
+    final qty = double.tryParse(_quantityController.text) ?? 0;
+    if (_foodType == 'piece') {
+      return '${_formatNumber(qty)} পিস (~${_totalGrams.round()}g)';
+    } else {
+      return '${_formatNumber(qty)} kg (${_totalGrams.round()}g)';
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -27,6 +116,8 @@ class ResultScreen extends StatelessWidget {
         child: Column(
           children: [
             _buildFoodNameCard(),
+            const SizedBox(height: 16),
+            _buildQuantityCard(),
             const SizedBox(height: 16),
             _buildCalorieCard(),
             const SizedBox(height: 16),
@@ -80,24 +171,125 @@ class ResultScreen extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  nutritionData['food_name'] ?? 'Unknown Food',
+                  widget.nutritionData['food_name'] ?? 'Unknown Food',
                   style: GoogleFonts.poppins(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
                     color: AppColors.textDark,
                   ),
                 ),
-                Text(
-                  nutritionData['serving_size'] ?? '1 serving',
-                  style: GoogleFonts.poppins(
-                    fontSize: 13,
-                    color: AppColors.textGrey,
-                  ),
-                ),
               ],
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildQuantityCard() {
+    final isPiece = _foodType == 'piece';
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 10,
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            isPiece ? 'কয়টি আছে?' : 'কত কেজি আছে?',
+            style: GoogleFonts.poppins(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textDark,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            isPiece
+                ? 'প্রতি পিস আনুমানিক ${_unitWeightGrams.round()}g ধরা হয়েছে'
+                : 'ওজন কেজি-তে লিখুন, যেমন 0.25 = ২৫০ গ্রাম',
+            style: GoogleFonts.poppins(
+              fontSize: 12,
+              color: AppColors.textGrey,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              _buildStepButton(Icons.remove, () {
+                final current = double.tryParse(_quantityController.text) ?? 0;
+                final step = isPiece ? 1.0 : 0.05;
+                final updated = (current - step).clamp(0.0, double.infinity);
+                setState(() {
+                  _quantityController.text = _formatNumber(updated);
+                });
+              }),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextField(
+                  controller: _quantityController,
+                  keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.poppins(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textDark,
+                  ),
+                  decoration: InputDecoration(
+                    suffixText: isPiece ? 'পিস' : 'kg',
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    contentPadding:
+                    const EdgeInsets.symmetric(vertical: 10),
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+              const SizedBox(width: 12),
+              _buildStepButton(Icons.add, () {
+                final current = double.tryParse(_quantityController.text) ?? 0;
+                final step = isPiece ? 1.0 : 0.05;
+                setState(() {
+                  _quantityController.text = _formatNumber(current + step);
+                });
+              }),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'মোট আনুমানিক ওজন: ${_totalGrams.round()}g',
+            style: GoogleFonts.poppins(
+              fontSize: 13,
+              color: AppColors.primary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStepButton(IconData icon, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: AppColors.primary.withOpacity(0.1),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Icon(icon, color: AppColors.primary),
       ),
     );
   }
@@ -132,7 +324,7 @@ class ResultScreen extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            '${nutritionData['calories'] ?? 0}',
+            _totalCalories.round().toString(),
             style: GoogleFonts.poppins(
               fontSize: 56,
               fontWeight: FontWeight.bold,
@@ -179,28 +371,28 @@ class ResultScreen extends StatelessWidget {
           const SizedBox(height: 16),
           _buildNutritionRow(
             'Protein',
-            '${nutritionData['protein'] ?? 0}g',
+            '${_totalProtein.toStringAsFixed(1)}g',
             AppColors.proteinColor,
             Icons.fitness_center,
           ),
           const Divider(),
           _buildNutritionRow(
             'Carbohydrates',
-            '${nutritionData['carbohydrates'] ?? 0}g',
+            '${_totalCarbs.toStringAsFixed(1)}g',
             AppColors.carbsColor,
             Icons.grain,
           ),
           const Divider(),
           _buildNutritionRow(
             'Fat',
-            '${nutritionData['fat'] ?? 0}g',
+            '${_totalFat.toStringAsFixed(1)}g',
             AppColors.fatColor,
             Icons.water_drop,
           ),
           const Divider(),
           _buildNutritionRow(
             'Fiber',
-            '${nutritionData['fiber'] ?? 0}g',
+            '${_totalFiber.toStringAsFixed(1)}g',
             AppColors.primary,
             Icons.eco,
           ),
@@ -250,13 +442,13 @@ class ResultScreen extends StatelessWidget {
       onTap: () async {
         final box = Hive.box<FoodEntry>('food_entries');
         final entry = FoodEntry(
-          foodName: nutritionData['food_name'] ?? 'Unknown',
-          calories: (nutritionData['calories'] ?? 0).toDouble(),
-          protein: (nutritionData['protein'] ?? 0).toDouble(),
-          carbohydrates: (nutritionData['carbohydrates'] ?? 0).toDouble(),
-          fat: (nutritionData['fat'] ?? 0).toDouble(),
-          fiber: (nutritionData['fiber'] ?? 0).toDouble(),
-          servingSize: nutritionData['serving_size'] ?? '1 serving',
+          foodName: widget.nutritionData['food_name'] ?? 'Unknown',
+          calories: _totalCalories,
+          protein: _totalProtein,
+          carbohydrates: _totalCarbs,
+          fat: _totalFat,
+          fiber: _totalFiber,
+          servingSize: _servingDescription,
           dateTime: DateTime.now(),
         );
         await box.add(entry);
