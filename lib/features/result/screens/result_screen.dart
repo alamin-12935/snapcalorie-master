@@ -14,11 +14,9 @@ class ResultScreen extends StatefulWidget {
 }
 
 class _ResultScreenState extends State<ResultScreen> {
-  // "piece" (যেমন ফল, ডিম) অথবা "weight" (যেমন ভাত, তরকারি)
-  late String _foodType;
-  late double _unitWeightGrams; // এক পিসের ওজন (গ্রাম) - শুধু piece type-এর জন্য
 
-  // Per 100g nutrition (AI থেকে পাওয়া)
+  late String _foodType;
+  late double _unitWeightGrams;
   late double _caloriesPer100g;
   late double _proteinPer100g;
   late double _carbsPer100g;
@@ -41,13 +39,11 @@ class _ResultScreenState extends State<ResultScreen> {
     _fatPer100g = _toDouble(data['fat_per_100g'], 0);
     _fiberPer100g = _toDouble(data['fiber_per_100g'], 0);
 
-    // ডিফল্ট quantity: AI যা estimate করেছে সেটা দিয়ে শুরু হবে
     double defaultQuantity;
     if (_foodType == 'piece') {
       defaultQuantity = _toDouble(data['estimated_quantity'], 1);
       if (defaultQuantity <= 0) defaultQuantity = 1;
     } else {
-      // weight type হলে ডিফল্ট কেজি-তে দেখানো হবে (estimated_total_grams থেকে কনভার্ট করে)
       final grams = _toDouble(data['estimated_total_grams'], 100);
       defaultQuantity = grams / 1000;
       if (defaultQuantity <= 0) defaultQuantity = 0.1;
@@ -72,13 +68,12 @@ class _ResultScreenState extends State<ResultScreen> {
     return value.toStringAsFixed(2);
   }
 
-  // বর্তমান input অনুযায়ী মোট ওজন (গ্রাম)
   double get _totalGrams {
     final qty = double.tryParse(_quantityController.text) ?? 0;
     if (_foodType == 'piece') {
       return qty * _unitWeightGrams;
     } else {
-      // ইউজার কেজি-তে ইনপুট দিচ্ছে, গ্রামে কনভার্ট
+
       return qty * 1000;
     }
   }

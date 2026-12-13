@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
@@ -5,6 +6,12 @@ import '../../../core/constants/api_constants.dart';
 
 class FoodService {
   static Future<Map<String, dynamic>> analyzeFoodImage(File imageFile) async {
+    if (ApiConstants.groqApiKey.isEmpty) {
+      return {
+        'error':
+            'GROQ_API_KEY খালি — lib/core/constants/api_constants.dart-এ নিজের key বসান'
+      };
+    }
     try {
       // Image কে base64 তে convert করা
       final imageBytes = await imageFile.readAsBytes();
@@ -65,6 +72,9 @@ If you cannot identify the food, return: {"error": "Could not identify food"}'''
           'max_tokens': 500,
           'reasoning_effort': 'none',
         }),
+      ).timeout(
+        const Duration(seconds: 60),
+        onTimeout: () => throw TimeoutException('Request timed out after 60s'),
       );
 
       if (response.statusCode == 200) {
@@ -90,8 +100,12 @@ If you cannot identify the food, return: {"error": "Could not identify food"}'''
 
         return json.decode(cleanJson);
       } else {
-        return {'error': 'API Error: ${response.statusCode}'};
+        return {
+          'error': 'API Error ${response.statusCode}: ${response.body}'
+        };
       }
+    } on TimeoutException catch (e) {
+      return {'error': 'অনুরোধ timeout হয়েছে: ${e.message}'};
     } catch (e) {
       return {'error': 'Analysis failed: $e'};
     }
